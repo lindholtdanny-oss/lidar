@@ -9,6 +9,13 @@ import { LiDARScanner } from "@/components/LiDARScanner";
 import { ArrowLeft, Scan, History, Settings, Download, Eye } from "lucide-react";
 import { toast } from "sonner";
 
+type ProjectDateLike = string | number | Date | undefined | null;
+
+const parseDate = (value: ProjectDateLike): Date | undefined => {
+  if (!value) return undefined;
+  return value instanceof Date ? value : new Date(value);
+};
+
 interface ProjectData {
   id: string;
   name: string;
@@ -29,11 +36,23 @@ interface ScanResult {
   preview?: string;
 }
 
+const normalizeProjectData = (project: any): ProjectData | null => {
+  if (!project) return null;
+
+  return {
+    ...project,
+    createdAt: parseDate(project.createdAt) ?? new Date(),
+    lastScanned: parseDate(project.lastScanned)
+  };
+};
+
 export const Project = () => {
   const { id } = useParams<{ id: string }>();
   const location = useLocation();
   const navigate = useNavigate();
-  const [project, setProject] = useState<ProjectData | null>(location.state?.project || null);
+  const [project, setProject] = useState<ProjectData | null>(() =>
+    normalizeProjectData(location.state?.project)
+  );
   const [activeTab, setActiveTab] = useState("scan");
   const [scanResults, setScanResults] = useState<ScanResult[]>([
     {
@@ -61,6 +80,12 @@ export const Project = () => {
     }
   }, [project, id, navigate]);
 
+  useEffect(() => {
+    if (!project && location.state?.project) {
+      setProject(normalizeProjectData(location.state.project));
+    }
+  }, [location.state, project]);
+
   if (!project) {
     return null;
   }
@@ -74,14 +99,18 @@ export const Project = () => {
       fileSize: `${(scanData.points.length * 4 / 1024 / 1024).toFixed(1)} MB`
     };
     
-    setScanResults([newScan, ...scanResults]);
-    
+    setScanResults((prev) => [newScan, ...prev]);
+
     // Update project scan count
-    setProject({
-      ...project,
-      scanCount: project.scanCount + 1,
-      lastScanned: new Date()
-    });
+    setProject((prev) =>
+      prev
+        ? {
+            ...prev,
+            scanCount: prev.scanCount + 1,
+            lastScanned: new Date()
+          }
+        : prev
+    );
     
     toast.success("Scan saved to project!");
   };
